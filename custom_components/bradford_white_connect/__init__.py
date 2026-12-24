@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from bradford_white_connect_client import BradfordWhiteConnectClient
+from aiohttp import ClientError
+from bradford_white_connect_client import (
+    BradfordWhiteConnectAuthenticationError,
+    BradfordWhiteConnectClient,
+    BradfordWhiteConnectUnknownException,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import (
     aiohttp_client,
     device_registry as dr,
@@ -53,7 +59,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     session = aiohttp_client.async_get_clientsession(hass)
     client = BradfordWhiteConnectClient(email, password, session)
-    await client.authenticate()
+    try:
+        await client.authenticate()
+    except BradfordWhiteConnectAuthenticationError as err:
+        raise ConfigEntryAuthFailed from err
+    except (BradfordWhiteConnectUnknownException, ClientError, TimeoutError) as err:
+        raise ConfigEntryNotReady("Cannot connect to Bradford White Connect") from err
 
     status_coordinator = BradfordWhiteConnectStatusCoordinator(hass, client)
     energy_coordinator = BradfordWhiteConnectEnergyCoordinator(hass, client)
